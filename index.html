@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>레트로 도트 테트리스 - GHOST GUIDE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  body {
+    background: #050505;
+    color: white;
+    text-align: center;
+    font-family: 'Press Start 2P', cursive;
+    font-size: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+    touch-action: none; 
+  }
+
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+
+  #startMenu { display: flex; }
+  #gameOverScreen { display: none; }
+
+  .title-neon {
+    font-size: 30px;
+    color: #fff;
+    text-shadow: 0 0 10px #00ccff, 0 0 20px #00ccff;
+    margin-bottom: 40px;
+    line-height: 1.4;
+  }
+
+  .best-score {
+    color: #f1c40f;
+    margin-bottom: 50px;
+    font-size: 12px;
+  }
+
+  .btn {
+    background: #fff;
+    color: #000;
+    border: none;
+    padding: 15px 30px;
+    font-family: 'Press Start 2P', cursive;
+    cursor: pointer;
+    font-size: 12px;
+    box-shadow: 6px 6px 0 #555;
+    transition: 0.1s;
+  }
+
+  .btn:hover { background: #33FF00; box-shadow: 6px 6px 0 #006400; }
+  .btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0; }
+
+  .game-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .game-container {
+    position: relative;
+    display: flex;
+    gap: 15px;
+    background: #111;
+    padding: 10px;
+    border: 4px solid #333;
+  }
+
+  canvas { background: #000; display: block; image-rendering: pixelated; }
+
+  .side-panel { width: 100px; display: flex; flex-direction: column; gap: 15px; }
+  .info-box { background: #000; padding: 10px; border: 2px solid #444; }
+  .info-label { font-size: 8px; color: #aaa; margin-bottom: 8px; }
+  .info-value { font-size: 14px; color: #fff; }
+  #nextCanvas { margin: 5px auto 0; border: 1px solid #333; }
+  .controls { margin-top: auto; font-size: 7px; color: #888; text-align: left; line-height: 1.8; }
+
+  .mobile-controls {
+    display: flex;
+    gap: 15px;
+    margin-top: 20px;
+    justify-content: center;
+  }
+
+  .m-btn {
+    width: 60px;
+    height: 60px;
+    background: #222;
+    border: 3px solid #555;
+    color: white;
+    font-size: 24px;
+    border-radius: 10px;
+    touch-action: none; 
+    user-select: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: monospace;
+    transition: background 0.1s;
+  }
+
+  .m-btn.active {
+    background: #444;
+    border-color: #33FF00;
+    color: #33FF00;
+  }
+
+  @media (max-width: 400px) {
+    .game-container { gap: 10px; padding: 5px; }
+    .side-panel { width: 80px; }
+    .m-btn { width: 50px; height: 50px; font-size: 20px; }
+    .controls { display: none; } 
+  }
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <div class="game-container">
+    
+    <div id="startMenu" class="overlay">
+      <div class="title-neon">TETRIS<br>DOT</div>
+      <div class="best-score">BEST: <span id="bestScore">0</span></div>
+      <button class="btn" onclick="startGame()">START GAME</button>
+    </div>
+
+    <div id="gameOverScreen" class="overlay">
+      <h2 style="color: #ff0033; font-size: 20px; margin-bottom: 20px;">GAME OVER</h2>
+      <div style="color: #aaa; font-size: 8px; margin-bottom: 5px;">FINAL SCORE</div>
+      <div id="finalScore" style="font-size: 18px; margin-bottom: 30px;">0</div>
+      <button class="btn" onclick="startGame()">RETRY</button>
+    </div>
+
+    <canvas id="game" width="200" height="400"></canvas>
+
+    <div class="side-panel">
+      <div class="info-box">
+        <div class="info-label">NEXT</div>
+        <canvas id="nextCanvas" width="4" height="4" style="width: 70px; height: 70px;"></canvas>
+      </div>
+
+      <div class="info-box">
+        <div class="info-label">SCORE</div>
+        <div id="score" class="info-value">0</div>
+      </div>
+
+      <div class="controls">
+        <p>← → :MOVE</p>
+        <p>↑   :ROTATE</p>
+        <p>↓   :DROP (x2: HARD DROP)</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="mobile-controls">
+    <div class="m-btn" id="btn-left">←</div>
+    <div class="m-btn" id="btn-down">↓</div>
+    <div class="m-btn" id="btn-right">→</div>
+    <div class="m-btn" id="btn-rotate">↻</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const nextCanvas = document.getElementById("nextCanvas");
+const nextCtx = nextCanvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const startMenu = document.getElementById("startMenu");
+const gameOverScreen = document.getElementById("gameOverScreen");
+const finalScoreEl = document.getElementById("finalScore");
+const bestScoreEl = document.getElementById("bestScore");
+
+const ROW = 20;
+const COL = 10;
+const SIZE = 20;
+const COLORS = [null, '#FF0033', '#FFCC00', '#33FF00', '#9900FF', '#00CCFF'];
+
+let board, score, gameInterval, isPaused = true, bestScore = 0;
+let piece, nextPiece;
+let dropEffects = []; // ⭐ 잔상 이펙트를 저장할 배열 추가
+
+const tetrominoes = [
+  { shape: [[1,1,1,1]], color: 1 },
+  { shape: [[2,2],[2,2]], color: 2 },
+  { shape: [[0,3,0],[3,3,3]], color: 3 },
+  { shape: [[4,4,0],[0,4,4]], color: 4 },
+  { shape: [[0,5,5],[5,5,0]], color: 5 }
+];
+
+if(localStorage.getItem('tetrisBest')) {
+  bestScore = localStorage.getItem('tetrisBest');
+  bestScoreEl.textContent = bestScore;
+}
+
+function createPiece() {
+  const p = tetrominoes[Math.floor(Math.random() * tetrominoes.length)];
+  return { shape: p.shape, color: p.color, x: 3, y: 0 };
+}
+
+function drawSquare(x, y, colorIndex, context, size = SIZE, isGhost = false) {
+  if (isGhost) {
+    context.strokeStyle = COLORS[colorIndex];
+    context.lineWidth = 1;
+    context.strokeRect(x * size + 2, y * size + 2, size - 4, size - 4);
+    context.globalAlpha = 0.2;
+    context.fillStyle = COLORS[colorIndex];
+    context.fillRect(x * size, y * size, size, size);
+    context.globalAlpha = 1.0;
+  } else {
+    context.fillStyle = COLORS[colorIndex];
+    context.fillRect(x * size, y * size, size, size);
+    context.strokeStyle = "rgba(0,0,0,0.1)";
+    context.strokeRect(x * size, y * size, size, size);
+  }
+}
+
+function drawGhost() {
+  if (!piece || isPaused) return;
+  
+  let ghostY = piece.y;
+  while (!collide(piece.x, ghostY + 1, piece.shape)) {
+    ghostY++;
+  }
+
+  piece.shape.forEach((row, dy) => {
+    row.forEach((value, dx) => {
+      if (value) {
+        drawSquare(piece.x + dx, ghostY + dy, piece.color, ctx, SIZE, true);
+      }
+    });
+  });
+}
+
+function draw() {
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+  for(let i=1; i<COL; i++) { ctx.beginPath(); ctx.moveTo(i*SIZE, 0); ctx.lineTo(i*SIZE, canvas.height); ctx.stroke(); }
+  for(let i=1; i<ROW; i++) { ctx.beginPath(); ctx.moveTo(0, i*SIZE); ctx.lineTo(canvas.width, i*SIZE); ctx.stroke(); }
+
+  for (let y = 0; y < ROW; y++) {
+    for (let x = 0; x < COL; x++) {
+      if (board[y][x]) drawSquare(x, y, board[y][x], ctx);
+    }
+  }
+
+  if (piece) {
+    drawGhost();
+    piece.shape.forEach((row, dy) => {
+      row.forEach((value, dx) => {
+        if (value) drawSquare(piece.x + dx, piece.y + dy, piece.color, ctx);
+      });
+    });
+  }
+
+  // ⭐ 잔상 그리기 (화면 최상단에 투명하게 덮어씌움)
+  dropEffects.forEach(effect => {
+    effect.shape.forEach((row, dy) => {
+      row.forEach((value, dx) => {
+        if (value) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${effect.alpha})`;
+          ctx.fillRect((effect.x + dx) * SIZE, (effect.y + dy) * SIZE, SIZE, SIZE);
+        }
+      });
+    });
+  });
+
+  drawNext();
+}
+
+function drawNext() {
+  nextCtx.fillStyle = "#000";
+  nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+  const shape = nextPiece.shape;
+  const offsetX = Math.floor((4 - shape[0].length) / 2);
+  const offsetY = Math.floor((4 - shape.length) / 2);
+  shape.forEach((row, dy) => {
+    row.forEach((value, dx) => {
+      if (value) drawSquare(dx + offsetX, dy + offsetY, nextPiece.color, nextCtx, 1);
+    });
+  });
+}
+
+function collide(px, py, shape) {
+  return shape.some((row, dy) =>
+    row.some((value, dx) => {
+      let x = px + dx;
+      let y = py + dy;
+      return (value && (x < 0 || x >= COL || y >= ROW || (y >= 0 && board[y][x])));
+    })
+  );
+}
+
+// ⭐ 잔상 애니메이션 루프 함수
+function animateEffects() {
+  let needsRedraw = false;
+  for (let i = dropEffects.length - 1; i >= 0; i--) {
+    dropEffects[i].alpha -= 0.08; // 사라지는 속도 (숫자가 클수록 빨리 사라짐)
+    if (dropEffects[i].alpha <= 0) {
+      dropEffects.splice(i, 1);
+    } else {
+      needsRedraw = true;
+    }
+  }
+
+  if (needsRedraw) {
+    draw();
+    requestAnimationFrame(animateEffects);
+  } else {
+    draw(); // 이펙트가 다 사라진 후 깔끔하게 한 번 더 그리기
+  }
+}
+
+function drop() {
+  if (isPaused) return;
+  if (!collide(piece.x, piece.y + 1, piece.shape)) {
+    piece.y++;
+  } else {
+    piece.shape.forEach((row, dy) => {
+      row.forEach((value, dx) => {
+        if (value) board[piece.y + dy][piece.x + dx] = piece.color;
+      });
+    });
+    
+    for (let y = ROW - 1; y >= 0; y--) {
+      if (board[y].every(v => v !== 0)) {
+        board.splice(y, 1);
+        board.unshift(Array(COL).fill(0));
+        score += 100;
+        scoreEl.textContent = score;
+        y++;
+      }
+    }
+
+    piece = nextPiece;
+    nextPiece = createPiece();
+
+    if (collide(piece.x, piece.y, piece.shape)) endGame();
+  }
+  draw();
+}
+
+function hardDrop() {
+  if (isPaused) return;
+  while (!collide(piece.x, piece.y + 1, piece.shape)) {
+    piece.y++;
+  }
+
+  // ⭐ 하드 드롭 후 배열에 잔상 추가 및 애니메이션 실행
+  dropEffects.push({
+    x: piece.x,
+    y: piece.y,
+    shape: piece.shape,
+    alpha: 0.8 // 흰색 잔상의 초기 투명도
+  });
+  requestAnimationFrame(animateEffects);
+
+  drop();
+}
+
+function startGame() {
+  board = Array.from({length: ROW}, () => Array(COL).fill(0));
+  score = 0;
+  scoreEl.textContent = score;
+  isPaused = false;
+  dropEffects = []; // 게임 시작 시 잔상 초기화
+  
+  startMenu.style.display = "none";
+  gameOverScreen.style.display = "none";
+  
+  piece = createPiece();
+  nextPiece = createPiece();
+  
+  if (gameInterval) clearInterval(gameInterval);
+  gameInterval = setInterval(drop, 500);
+  draw();
+}
+
+function endGame() {
+  isPaused = true;
+  clearInterval(gameInterval);
+  
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('tetrisBest', bestScore);
+    bestScoreEl.textContent = bestScore;
+  }
+  
+  finalScoreEl.textContent = score;
+  gameOverScreen.style.display = "flex";
+}
+
+function moveLeft() { if (!isPaused && !collide(piece.x - 1, piece.y, piece.shape)) { piece.x--; draw(); } }
+function moveRight() { if (!isPaused && !collide(piece.x + 1, piece.y, piece.shape)) { piece.x++; draw(); } }
+function moveDown() { drop(); }
+function rotate() {
+  if (isPaused) return;
+  let rotated = piece.shape[0].map((_, i) => piece.shape.map(row => row[i]).reverse());
+  if (!collide(piece.x, piece.y, rotated)) piece.shape = rotated;
+  draw();
+}
+
+let lastDownTime = 0;
+
+document.addEventListener("keydown", e => {
+  if (isPaused) return;
+  if (e.key === "ArrowLeft") moveLeft();
+  if (e.key === "ArrowRight") moveRight();
+  if (e.key === "ArrowDown") {
+    if (e.repeat) {
+      moveDown();
+      return;
+    }
+    const now = Date.now();
+    if (now - lastDownTime < 300) {
+      hardDrop();
+      lastDownTime = 0;
+    } else {
+      moveDown();
+      lastDownTime = now;
+    }
+  }
+  if (e.key === "ArrowUp") rotate();
+});
+
+function setupHoldButton(btn, action, isContinuous = true, isDownBtn = false) {
+  let interval;
+  let timeout;
+  let lastTouchTime = 0;
+
+  const startAction = (e) => {
+    e.preventDefault();
+    btn.classList.add("active");
+    if (isDownBtn) {
+      const now = Date.now();
+      if (now - lastTouchTime < 300) {
+        hardDrop();
+        lastTouchTime = 0;
+        return;
+      }
+      lastTouchTime = now;
+    }
+    action();
+    if (isContinuous) {
+      timeout = setTimeout(() => {
+        interval = setInterval(action, 70);
+      }, 200);
+    }
+  };
+
+  const stopAction = (e) => {
+    e.preventDefault();
+    btn.classList.remove("active");
+    clearTimeout(timeout);
+    clearInterval(interval);
+  };
+
+  btn.addEventListener("mousedown", startAction);
+  btn.addEventListener("touchstart", startAction, { passive: false });
+  ["mouseup", "mouseleave", "touchend", "touchcancel"].forEach(evt => {
+    btn.addEventListener(evt, stopAction);
+  });
+}
+
+const btnLeft = document.getElementById("btn-left");
+const btnRight = document.getElementById("btn-right");
+const btnDown = document.getElementById("btn-down");
+const btnRotate = document.getElementById("btn-rotate");
+
+setupHoldButton(btnLeft, moveLeft, true);
+setupHoldButton(btnRight, moveRight, true);
+setupHoldButton(btnDown, moveDown, true, true);
+setupHoldButton(btnRotate, rotate, false);
+
+board = Array.from({length: ROW}, () => Array(COL).fill(0));
+nextPiece = createPiece();
+draw();
+</script>
+
+</body>
+</html>
